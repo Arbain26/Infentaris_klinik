@@ -1,16 +1,20 @@
 import { Body, Controller, Get, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
+import { Role } from '@prisma/client';
+import { Public, Roles } from '../auth/auth.decorators.js';
 import { SystemService } from './system.service.js';
 
 @Controller()
 export class SystemController {
   constructor(private readonly systemService: SystemService) {}
 
+  @Public()
   @Get('health')
   async getHealth() {
     return this.systemService.getHealth();
   }
 
+  @Roles(Role.SUPER_ADMIN)
   @Get('backup')
   async getBackup(@Res() res: Response) {
     const backup = await this.systemService.getBackup();
@@ -23,6 +27,7 @@ export class SystemController {
     return res.send(JSON.stringify(backup, null, 2));
   }
 
+  @Roles(Role.SUPER_ADMIN)
   @Post('restore')
   async restoreBackup(@Body() payload: any) {
     return this.systemService.restoreBackup(payload);

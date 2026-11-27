@@ -1,4 +1,6 @@
 import { Body, Controller, Get, Put } from '@nestjs/common';
+import { Role } from '@prisma/client';
+import { Roles } from '../auth/auth.decorators.js';
 import { PengaturanService } from './pengaturan.service.js';
 import { UpdatePengaturanDto } from './dto/update-pengaturan.dto.js';
 
@@ -11,6 +13,7 @@ export class PengaturanController {
     return this.pengaturanService.getPengaturan();
   }
 
+  @Roles(Role.SUPER_ADMIN)
   @Put('pengaturan')
   async updatePengaturan(@Body() dto: UpdatePengaturanDto) {
     return this.pengaturanService.updatePengaturan(dto);

@@ -6,6 +6,7 @@ import { Receipt, Boxes, Plus, Menu } from 'lucide-react';
 interface MobileBottomNavProps {
   activeTab: 'transaksi' | 'stok';
   setActiveTab: (tab: 'transaksi' | 'stok') => void;
+  canEdit: boolean;
   onOpenAddModal: () => void;
   onOpenMobileSidebar: () => void;
 }
@@ -13,6 +14,7 @@ interface MobileBottomNavProps {
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   activeTab,
   setActiveTab,
+  canEdit,
   onOpenAddModal,
   onOpenMobileSidebar,
 }) => {
@@ -46,20 +48,22 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
             <span className="text-[10px] tracking-tight">Kasir</span>
           </button>
 
-          {/* 2. Center Liquid Action Button ("+") */}
-          <div className="relative -top-3 flex items-center justify-center px-1">
-            <button
-              onClick={onOpenAddModal}
-              title={activeTab === 'transaksi' ? 'Tambah Transaksi Baru' : 'Tambah Barang Baru'}
-              className={`w-13 h-13 rounded-full flex items-center justify-center text-white ring-4 ring-white/90 shadow-xl transition-all duration-200 active:scale-90 active:rotate-45 ${
-                activeTab === 'transaksi'
-                  ? 'bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 shadow-emerald-500/40 shadow-[0_10px_25px_-3px_rgba(16,185,129,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.7)]'
-                  : 'bg-gradient-to-tr from-blue-600 via-blue-500 to-sky-400 shadow-blue-500/40 shadow-[0_10px_25px_-3px_rgba(37,99,235,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.7)]'
-              }`}
-            >
-              <Plus className="w-6 h-6 stroke-[2.5] drop-shadow-xs" />
-            </button>
-          </div>
+          {/* 2. Center Liquid Action Button ("+") — Hanya untuk Super Admin & Admin */}
+          {canEdit && (
+            <div className="relative -top-3 flex items-center justify-center px-1">
+              <button
+                onClick={onOpenAddModal}
+                title={activeTab === 'transaksi' ? 'Tambah Transaksi Baru' : 'Tambah Barang Baru'}
+                className={`w-13 h-13 rounded-full flex items-center justify-center text-white ring-4 ring-white/90 shadow-xl transition-all duration-200 active:scale-90 active:rotate-45 ${
+                  activeTab === 'transaksi'
+                    ? 'bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 shadow-emerald-500/40 shadow-[0_10px_25px_-3px_rgba(16,185,129,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.7)]'
+                    : 'bg-gradient-to-tr from-blue-600 via-blue-500 to-sky-400 shadow-blue-500/40 shadow-[0_10px_25px_-3px_rgba(37,99,235,0.5),inset_0_1.5px_1px_rgba(255,255,255,0.7)]'
+                }`}
+              >
+                <Plus className="w-6 h-6 stroke-[2.5] drop-shadow-xs" />
+              </button>
+            </div>
+          )}
 
           {/* 3. Tab Inventaris (Stok) */}
           <button

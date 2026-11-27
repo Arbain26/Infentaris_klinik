@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { Sidebar } from '@/components/Sidebar';
 import { Header } from '@/components/Header';
 import { MobileBottomNav } from '@/components/MobileBottomNav';
@@ -12,10 +13,16 @@ import { ResetSaldoModal } from '@/components/ResetSaldoModal';
 import { PengaturanModal } from '@/components/PengaturanModal';
 import { RestoreModal } from '@/components/RestoreModal';
 import { InstallModal } from '@/components/InstallModal';
-import { PengaturanKlinik, Transaksi, StokBarang } from '@/lib/types';
-import { api } from '@/lib/api';
+import { LoginScreen } from '@/components/LoginScreen';
+import { UserManagementModal } from '@/components/UserManagementModal';
+import { ChangePasswordModal } from '@/components/ChangePasswordModal';
+import { AuthUser, PengaturanKlinik, Transaksi, StokBarang } from '@/lib/types';
+import { api, clearAuthToken, getAuthToken, setOnUnauthorizedHandler } from '@/lib/api';
 
 export default function Home() {
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authChecking, setAuthChecking] = useState<boolean>(true);
+
   const [activeTab, setActiveTab] = useState<'transaksi' | 'stok'>('transaksi');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
   const [pengaturan, setPengaturan] = useState<PengaturanKlinik | null>(null);
@@ -31,10 +38,50 @@ export default function Home() {
   const [isResetSaldoOpen, setIsResetSaldoOpen] = useState(false);
   const [isRestoreModalOpen, setIsRestoreModalOpen] = useState(false);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
+  const [isUsersModalOpen, setIsUsersModalOpen] = useState(false);
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
 
-  // Current balance for reset modal
   const [currentSaldo, setCurrentSaldo] = useState<number>(0);
+
+  const handleLogout = useCallback(() => {
+    clearAuthToken();
+    setCurrentUser(null);
+    setPengaturan(null);
+    setCategories([]);
+    setIsUsersModalOpen(false);
+    setIsPengaturanOpen(false);
+    setIsRestoreModalOpen(false);
+    setIsResetSaldoOpen(false);
+    setIsTransaksiModalOpen(false);
+    setIsStokModalOpen(false);
+    setIsChangePasswordOpen(false);
+  }, []);
+
+  // Verify existing JWT session on startup
+  useEffect(() => {
+    setOnUnauthorizedHandler(handleLogout);
+
+    const checkSession = async () => {
+      const token = getAuthToken();
+      if (!token) {
+        setAuthChecking(false);
+        return;
+      }
+      try {
+        const user = await api.getMe();
+        setCurrentUser(user);
+      } catch {
+        clearAuthToken();
+        setCurrentUser(null);
+      } finally {
+        setAuthChecking(false);
+      }
+    };
+
+    checkSession();
+    return () => setOnUnauthorizedHandler(null);
+  }, [handleLogout]);
 
   // PWA Service Worker Registration & Install Prompt Capture
   useEffect(() => {
@@ -70,99 +117,138 @@ export default function Home() {
     }
   };
 
-  const fetchInitialData = async () => {
-    try {
-      const [pengaturanData, categoriesData, txRes] = await Promise.all([
-        api.getPengaturan(),
-        api.getKategori(),
-        api.getTransaksi(),
-      ]);
-      setPengaturan(pengaturanData);
-      setCategories(categoriesData);
-
-      let masuk = 0;
-      let keluar = 0;
-      (txRes.data || []).forEach((t) => {
-        const nom = Number(t.nominal) || 0;
-        if (t.jenis === 'Pemasukan') masuk += nom;
-        else keluar += nom;
-      });
-      setCurrentSaldo(masuk - keluar);
-    } catch (err) {
-      console.error('Failed to load initial data:', err);
-    }
-  };
-
   useEffect(() => {
-    fetchInitialData();
-  }, [refreshTrigger]);
+    if (!currentUser) return;
 
-  const handleBackup = () => {
-    const url = api.getBackupUrl();
-    window.open(url, '_blank');
+    const fetchInitialData = async () => {
+      try {
+        const [pengaturanData, categoriesData, txRes] = await Promise.all([
+          api.getPengaturan(),
+          api.getKategori(),
+          api.getTransaksi(),
+        ]);
+        setPengaturan(pengaturanData);
+        setCategories(categoriesData);
+
+        let masuk = 0;
+        let keluar = 0;
+        (txRes.data || []).forEach((t) => {
+          const nom = Number(t.nominal) || 0;
+          if (t.jenis === 'Pemasukan') masuk += nom;
+          else keluar += nom;
+        });
+        setCurrentSaldo(masuk - keluar);
+      } catch (err) {
+        console.error('Failed to load initial data:', err);
+      }
+    };
+
+    fetchInitialData();
+  }, [currentUser, refreshTrigger]);
+
+  const handleBackup = async () => {
+    try {
+      await api.downloadBackupJson();
+    } catch (err: any) {
+      alert(err.message || 'Gagal mengunduh cadangan JSON');
+    }
   };
 
   const handleTriggerRefresh = () => {
     setRefreshTrigger((prev) => prev + 1);
   };
 
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 text-slate-500">
+        <RefreshCw className="w-6 h-6 animate-spin text-emerald-600" />
+        <p className="text-xs font-semibold">Memeriksa sesi login...</p>
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <LoginScreen
+        onLoginSuccess={(user) => {
+          setCurrentUser(user);
+          setRefreshTrigger((prev) => prev + 1);
+        }}
+      />
+    );
+  }
+
+  const isSuperAdmin = currentUser.role === 'SUPER_ADMIN';
+  const canEdit = currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'ADMIN';
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex font-sans">
-      {/* 1. Left Sidebar Navigation (Desktop Fixed, Mobile Slide-over) */}
       <Sidebar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         pengaturan={pengaturan}
+        currentUser={currentUser}
         isOpenMobile={isMobileSidebarOpen}
         onCloseMobile={() => setIsMobileSidebarOpen(false)}
         onOpenAddTransaksi={() => {
+          if (!canEdit) return;
           setEditingTransaksi(null);
           setIsTransaksiModalOpen(true);
         }}
         onOpenAddStok={() => {
+          if (!canEdit) return;
           setEditingStok(null);
           setIsStokModalOpen(true);
         }}
-        onOpenResetSaldo={() => setIsResetSaldoOpen(true)}
+        onOpenResetSaldo={() => isSuperAdmin && setIsResetSaldoOpen(true)}
         onOpenBackup={handleBackup}
-        onOpenRestore={() => setIsRestoreModalOpen(true)}
-        onOpenPengaturan={() => setIsPengaturanOpen(true)}
+        onOpenRestore={() => isSuperAdmin && setIsRestoreModalOpen(true)}
+        onOpenPengaturan={() => isSuperAdmin && setIsPengaturanOpen(true)}
+        onOpenUsers={() => isSuperAdmin && setIsUsersModalOpen(true)}
+        onOpenChangePassword={() => setIsChangePasswordOpen(true)}
         onOpenInstall={() => setIsInstallModalOpen(true)}
+        onLogout={handleLogout}
       />
 
-      {/* 2. Main Workspace Layout */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Header */}
         <Header
           activeTab={activeTab}
           pengaturan={pengaturan}
+          currentUser={currentUser}
           onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
           onOpenAddTransaksi={() => {
+            if (!canEdit) return;
             setEditingTransaksi(null);
             setIsTransaksiModalOpen(true);
           }}
           onOpenAddStok={() => {
+            if (!canEdit) return;
             setEditingStok(null);
             setIsStokModalOpen(true);
           }}
-          onOpenResetSaldo={() => setIsResetSaldoOpen(true)}
+          onOpenResetSaldo={() => isSuperAdmin && setIsResetSaldoOpen(true)}
           onOpenBackup={handleBackup}
-          onOpenRestore={() => setIsRestoreModalOpen(true)}
-          onOpenPengaturan={() => setIsPengaturanOpen(true)}
+          onOpenRestore={() => isSuperAdmin && setIsRestoreModalOpen(true)}
+          onOpenPengaturan={() => isSuperAdmin && setIsPengaturanOpen(true)}
+          onOpenUsers={() => isSuperAdmin && setIsUsersModalOpen(true)}
+          onLogout={handleLogout}
         />
 
-        {/* View Contents */}
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-28 lg:pb-8">
           {activeTab === 'transaksi' ? (
             <TransaksiView
               pengaturan={pengaturan}
               categories={categories}
+              canEdit={canEdit}
+              isSuperAdmin={isSuperAdmin}
               onOpenAddModal={() => {
+                if (!canEdit) return;
                 setEditingTransaksi(null);
                 setIsTransaksiModalOpen(true);
               }}
-              onOpenResetSaldo={() => setIsResetSaldoOpen(true)}
+              onOpenResetSaldo={() => isSuperAdmin && setIsResetSaldoOpen(true)}
               onEditItem={(item) => {
+                if (!canEdit) return;
                 setEditingTransaksi(item);
                 setIsTransaksiModalOpen(true);
               }}
@@ -172,11 +258,14 @@ export default function Home() {
           ) : (
             <StokView
               pengaturan={pengaturan}
+              canEdit={canEdit}
               onOpenAddModal={() => {
+                if (!canEdit) return;
                 setEditingStok(null);
                 setIsStokModalOpen(true);
               }}
               onEditItem={(item) => {
+                if (!canEdit) return;
                 setEditingStok(item);
                 setIsStokModalOpen(true);
               }}
@@ -186,7 +275,6 @@ export default function Home() {
           )}
         </main>
 
-        {/* Footer */}
         <footer className="border-t border-slate-200/80 bg-white py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-500 mb-20 lg:mb-0">
           <p>
             &copy; {new Date().getFullYear()}{' '}
@@ -198,11 +286,12 @@ export default function Home() {
         </footer>
       </div>
 
-      {/* 3. Mobile Bottom Navigation Bar (< lg) */}
       <MobileBottomNav
         activeTab={activeTab}
         setActiveTab={setActiveTab}
+        canEdit={canEdit}
         onOpenAddModal={() => {
+          if (!canEdit) return;
           if (activeTab === 'transaksi') {
             setEditingTransaksi(null);
             setIsTransaksiModalOpen(true);
@@ -214,43 +303,61 @@ export default function Home() {
         onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
       />
 
-      {/* 3. Global Modals */}
-      <PengaturanModal
-        isOpen={isPengaturanOpen}
-        onClose={() => setIsPengaturanOpen(false)}
-        pengaturan={pengaturan}
-        onSuccess={(updated) => {
-          setPengaturan(updated);
-          handleTriggerRefresh();
-        }}
-      />
+      {isSuperAdmin && (
+        <>
+          <PengaturanModal
+            isOpen={isPengaturanOpen}
+            onClose={() => setIsPengaturanOpen(false)}
+            pengaturan={pengaturan}
+            onSuccess={(updated) => {
+              setPengaturan(updated);
+              handleTriggerRefresh();
+            }}
+          />
 
-      <TransaksiModal
-        isOpen={isTransaksiModalOpen}
-        onClose={() => setIsTransaksiModalOpen(false)}
-        initialData={editingTransaksi}
-        categories={categories}
-        onSuccess={handleTriggerRefresh}
-      />
+          <ResetSaldoModal
+            isOpen={isResetSaldoOpen}
+            onClose={() => setIsResetSaldoOpen(false)}
+            currentSaldo={currentSaldo}
+            onSuccess={handleTriggerRefresh}
+          />
 
-      <StokModal
-        isOpen={isStokModalOpen}
-        onClose={() => setIsStokModalOpen(false)}
-        initialData={editingStok}
-        onSuccess={handleTriggerRefresh}
-      />
+          <RestoreModal
+            isOpen={isRestoreModalOpen}
+            onClose={() => setIsRestoreModalOpen(false)}
+            onSuccess={handleTriggerRefresh}
+          />
 
-      <ResetSaldoModal
-        isOpen={isResetSaldoOpen}
-        onClose={() => setIsResetSaldoOpen(false)}
-        currentSaldo={currentSaldo}
-        onSuccess={handleTriggerRefresh}
-      />
+          <UserManagementModal
+            isOpen={isUsersModalOpen}
+            onClose={() => setIsUsersModalOpen(false)}
+            currentUser={currentUser}
+          />
+        </>
+      )}
 
-      <RestoreModal
-        isOpen={isRestoreModalOpen}
-        onClose={() => setIsRestoreModalOpen(false)}
-        onSuccess={handleTriggerRefresh}
+      {canEdit && (
+        <>
+          <TransaksiModal
+            isOpen={isTransaksiModalOpen}
+            onClose={() => setIsTransaksiModalOpen(false)}
+            initialData={editingTransaksi}
+            categories={categories}
+            onSuccess={handleTriggerRefresh}
+          />
+
+          <StokModal
+            isOpen={isStokModalOpen}
+            onClose={() => setIsStokModalOpen(false)}
+            initialData={editingStok}
+            onSuccess={handleTriggerRefresh}
+          />
+        </>
+      )}
+
+      <ChangePasswordModal
+        isOpen={isChangePasswordOpen}
+        onClose={() => setIsChangePasswordOpen(false)}
       />
 
       <InstallModal

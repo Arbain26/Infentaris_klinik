@@ -23,6 +23,7 @@ import { exportStokToPDF } from '@/lib/export-pdf';
 
 interface StokViewProps {
   pengaturan: PengaturanKlinik | null;
+  canEdit: boolean;
   onOpenAddModal: () => void;
   onEditItem: (item: StokBarang) => void;
   refreshTrigger: number;
@@ -31,6 +32,7 @@ interface StokViewProps {
 
 export const StokView: React.FC<StokViewProps> = ({
   pengaturan,
+  canEdit,
   onOpenAddModal,
   onEditItem,
   refreshTrigger,
@@ -407,22 +409,24 @@ export const StokView: React.FC<StokViewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => onEditItem(item)}
-                    title="Edit Data Barang"
-                    className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                  >
-                    <Edit className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(item.id)}
-                    title="Hapus Data Barang"
-                    className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+                {canEdit && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => onEditItem(item)}
+                      title="Edit Data Barang"
+                      className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(item.id)}
+                      title="Hapus Data Barang"
+                      className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ))
@@ -444,13 +448,13 @@ export const StokView: React.FC<StokViewProps> = ({
                 <th className="py-3 px-3 w-28">Ruangan</th>
                 <th className="py-3 px-3 w-28">Sumber Dana</th>
                 <th className="py-3 px-3 w-24">Tgl Masuk</th>
-                <th className="py-3 px-3 text-center w-20">Aksi</th>
+                {canEdit && <th className="py-3 px-3 text-center w-20">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                  <td colSpan={canEdit ? 10 : 9} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <RefreshCw className="w-4 h-4 animate-spin text-blue-600" />
                       <span>Memuat data stok barang...</span>
@@ -459,7 +463,7 @@ export const StokView: React.FC<StokViewProps> = ({
                 </tr>
               ) : stokList.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-slate-400">
+                  <td colSpan={canEdit ? 10 : 9} className="py-12 text-center text-slate-400">
                     Tidak ada barang yang cocok dengan filter.
                   </td>
                 </tr>
@@ -499,24 +503,26 @@ export const StokView: React.FC<StokViewProps> = ({
                       <td className="py-3 px-3 text-slate-600 text-[11px] whitespace-nowrap">
                         {item.tanggal_masuk || '-'}
                       </td>
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => onEditItem(item)}
-                            title="Edit"
-                            className="p-1 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(item.id)}
-                            title="Hapus"
-                            className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                      {canEdit && (
+                        <td className="py-3 px-3 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => onEditItem(item)}
+                              title="Edit"
+                              className="p-1 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(item.id)}
+                              title="Hapus"
+                              className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })

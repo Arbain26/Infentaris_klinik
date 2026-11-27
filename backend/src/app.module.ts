@@ -5,11 +5,15 @@ import { PengaturanModule } from './pengaturan/pengaturan.module.js';
 import { TransaksiModule } from './transaksi/transaksi.module.js';
 import { StokBarangModule } from './stok-barang/stok-barang.module.js';
 import { SystemModule } from './system/system.module.js';
+import { AuthModule } from './auth/auth.module.js';
+import { UsersModule } from './users/users.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    AuthModule,
+    UsersModule,
     PengaturanModule,
     TransaksiModule,
     StokBarangModule,

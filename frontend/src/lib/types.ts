@@ -44,6 +44,18 @@ export interface StokBarang {
   updated_at?: string;
 }
 
+export type UserRole = 'SUPER_ADMIN' | 'ADMIN' | 'USER';
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  nama_lengkap: string;
+  role: UserRole;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface PaginationInfo {
   page: number;
   limit: number;

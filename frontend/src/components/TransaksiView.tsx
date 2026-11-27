@@ -26,6 +26,8 @@ import { exportToPDF } from '@/lib/export-pdf';
 interface TransaksiViewProps {
   pengaturan: PengaturanKlinik | null;
   categories: string[];
+  canEdit: boolean;
+  isSuperAdmin: boolean;
   onOpenAddModal: () => void;
   onOpenResetSaldo: () => void;
   onEditItem: (item: Transaksi) => void;
@@ -36,6 +38,8 @@ interface TransaksiViewProps {
 export const TransaksiView: React.FC<TransaksiViewProps> = ({
   pengaturan,
   categories,
+  canEdit,
+  isSuperAdmin,
   onOpenAddModal,
   onOpenResetSaldo,
   onEditItem,
@@ -172,12 +176,14 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
             </div>
             <div className="mt-2 flex items-center justify-between">
               <span className="text-xs text-emerald-100/80">Sisa saldo kas riil</span>
-              <button
-                onClick={onOpenResetSaldo}
-                className="text-xs font-bold text-white bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-md transition-colors"
-              >
-                Sesuaikan
-              </button>
+              {isSuperAdmin && (
+                <button
+                  onClick={onOpenResetSaldo}
+                  className="text-xs font-bold text-white bg-white/20 hover:bg-white/30 px-2.5 py-1 rounded-md transition-colors"
+                >
+                  Sesuaikan
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -463,20 +469,24 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                         <Eye className="w-4 h-4" />
                       </button>
                     )}
-                    <button
-                      onClick={() => onEditItem(item)}
-                      title="Edit Transaksi"
-                      className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                    >
-                      <Edit className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => handleDelete(item.id)}
-                      title="Hapus Transaksi"
-                      className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {canEdit && (
+                      <>
+                        <button
+                          onClick={() => onEditItem(item)}
+                          title="Edit Transaksi"
+                          className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                        >
+                          <Edit className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(item.id)}
+                          title="Hapus Transaksi"
+                          className="p-2 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -501,13 +511,13 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                 <th className="py-3 px-4 text-right w-36">Total (Rp)</th>
                 <th className="py-3 px-3 text-center w-20">Metode</th>
                 <th className="py-3 px-3 text-center w-16">Bukti</th>
-                <th className="py-3 px-3 text-center w-20">Aksi</th>
+                {canEdit && <th className="py-3 px-3 text-center w-20">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700">
               {loading ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
+                  <td colSpan={canEdit ? 11 : 10} className="py-12 text-center text-slate-400">
                     <div className="flex items-center justify-center gap-2">
                       <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
                       <span>Memuat data transaksi...</span>
@@ -516,7 +526,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                 </tr>
               ) : transaksiList.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
+                  <td colSpan={canEdit ? 11 : 10} className="py-12 text-center text-slate-400">
                     Tidak ada transaksi yang cocok dengan filter.
                   </td>
                 </tr>
@@ -573,24 +583,26 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
                           <span className="text-slate-300 text-xs">-</span>
                         )}
                       </td>
-                      <td className="py-3 px-3 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1">
-                          <button
-                            onClick={() => onEditItem(item)}
-                            title="Edit"
-                            className="p-1 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
-                          >
-                            <Edit className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => handleDelete(item.id)}
-                            title="Hapus"
-                            className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
+                      {canEdit && (
+                        <td className="py-3 px-3 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              onClick={() => onEditItem(item)}
+                              title="Edit"
+                              className="p-1 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors"
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(item.id)}
+                              title="Hapus"
+                              className="p-1 text-slate-500 hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })
