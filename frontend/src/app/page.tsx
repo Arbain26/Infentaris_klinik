@@ -241,11 +241,6 @@ export default function Home() {
               categories={categories}
               canEdit={canEdit}
               isSuperAdmin={isSuperAdmin}
-              onOpenAddModal={() => {
-                if (!canEdit) return;
-                setEditingTransaksi(null);
-                setIsTransaksiModalOpen(true);
-              }}
               onOpenResetSaldo={() => isSuperAdmin && setIsResetSaldoOpen(true)}
               onEditItem={(item) => {
                 if (!canEdit) return;
@@ -259,11 +254,6 @@ export default function Home() {
             <StokView
               pengaturan={pengaturan}
               canEdit={canEdit}
-              onOpenAddModal={() => {
-                if (!canEdit) return;
-                setEditingStok(null);
-                setIsStokModalOpen(true);
-              }}
               onEditItem={(item) => {
                 if (!canEdit) return;
                 setEditingStok(item);

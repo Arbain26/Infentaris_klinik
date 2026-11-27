@@ -24,7 +24,6 @@ import { exportStokToPDF } from '@/lib/export-pdf';
 interface StokViewProps {
   pengaturan: PengaturanKlinik | null;
   canEdit: boolean;
-  onOpenAddModal: () => void;
   onEditItem: (item: StokBarang) => void;
   refreshTrigger: number;
   onTriggerRefresh: () => void;
@@ -33,7 +32,6 @@ interface StokViewProps {
 export const StokView: React.FC<StokViewProps> = ({
   pengaturan,
   canEdit,
-  onOpenAddModal,
   onEditItem,
   refreshTrigger,
   onTriggerRefresh,
@@ -43,7 +41,7 @@ export const StokView: React.FC<StokViewProps> = ({
   const [ruangan, setRuangan] = useState<string>('semua');
   const [search, setSearch] = useState<string>('');
   const [page, setPage] = useState<number>(1);
-  const [limit, setLimit] = useState<number>(50);
+  const limit = 50;
 
   const [stokList, setStokList] = useState<StokBarang[]>([]);
   const [pagination, setPagination] = useState<PaginationInfo | null>(null);
@@ -55,45 +53,46 @@ export const StokView: React.FC<StokViewProps> = ({
   const [totalBaik, setTotalBaik] = useState<number>(0);
   const [totalRusak, setTotalRusak] = useState<number>(0);
 
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      const res = await api.getStokBarang({
-        kategori: kategori !== 'semua' ? kategori : undefined,
-        kondisi: kondisi !== 'semua' ? kondisi : undefined,
-        ruangan: ruangan !== 'semua' ? ruangan : undefined,
-        search: search.trim() || undefined,
-        page,
-        limit,
-      });
-
-      setStokList(res.data);
-      if (res.pagination) {
-        setPagination(res.pagination);
-      }
-
-      // Compute statistics from unpaginated fetch
-      const allRes = await api.getStokBarang();
-      let total = 0;
-      let baik = 0;
-      let rusak = 0;
-      (allRes.data || []).forEach((item) => {
-        const jml = Number(item.jumlah) || 0;
-        total += jml;
-        if (item.kondisi === 'Baik') baik += jml;
-        else rusak += jml;
-      });
-      setTotalUnit(total);
-      setTotalBaik(baik);
-      setTotalRusak(rusak);
-    } catch (err) {
-      console.error('Error fetching stok:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    void refreshTrigger;
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const res = await api.getStokBarang({
+          kategori: kategori !== 'semua' ? kategori : undefined,
+          kondisi: kondisi !== 'semua' ? kondisi : undefined,
+          ruangan: ruangan !== 'semua' ? ruangan : undefined,
+          search: search.trim() || undefined,
+          page,
+          limit,
+        });
+
+        setStokList(res.data);
+        if (res.pagination) {
+          setPagination(res.pagination);
+        }
+
+        // Compute statistics from unpaginated fetch
+        const allRes = await api.getStokBarang();
+        let total = 0;
+        let baik = 0;
+        let rusak = 0;
+        (allRes.data || []).forEach((item) => {
+          const jml = Number(item.jumlah) || 0;
+          total += jml;
+          if (item.kondisi === 'Baik') baik += jml;
+          else rusak += jml;
+        });
+        setTotalUnit(total);
+        setTotalBaik(baik);
+        setTotalRusak(rusak);
+      } catch (err) {
+        console.error('Error fetching stok:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchData();
   }, [kategori, kondisi, ruangan, search, page, limit, refreshTrigger]);
 

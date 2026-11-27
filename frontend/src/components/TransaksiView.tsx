@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   TrendingUp,
   TrendingDown,
@@ -28,7 +28,6 @@ interface TransaksiViewProps {
   categories: string[];
   canEdit: boolean;
   isSuperAdmin: boolean;
-  onOpenAddModal: () => void;
   onOpenResetSaldo: () => void;
   onEditItem: (item: Transaksi) => void;
   refreshTrigger: number;
@@ -40,7 +39,6 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   categories,
   canEdit,
   isSuperAdmin,
-  onOpenAddModal,
   onOpenResetSaldo,
   onEditItem,
   refreshTrigger,
@@ -57,7 +55,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   const [kategori, setKategori] = useState<string>('semua');
   const [search, setSearch] = useState<string>('');
   const [page, setPage] = useState<number>(1);
-  const [limit, setLimit] = useState<number>(50);
+  const limit = 50;
 
   // Data states
   const [transaksiList, setTransaksiList] = useState<Transaksi[]>([]);
@@ -69,46 +67,47 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   const [totalPemasukan, setTotalPemasukan] = useState<number>(0);
   const [totalPengeluaran, setTotalPengeluaran] = useState<number>(0);
 
-  const fetchData = async () => {
-    setLoading(true);
-    try {
-      // 1. Fetch filtered transactions with pagination for the table
-      const res = await api.getTransaksi({
-        tahun,
-        bulan,
-        dari_tanggal: dariTanggal || undefined,
-        sampai_tanggal: sampaiTanggal || undefined,
-        jenis: jenis !== 'semua' ? jenis : undefined,
-        kategori: kategori !== 'semua' ? kategori : undefined,
-        search: search.trim() || undefined,
-        page,
-        limit,
-      });
-
-      setTransaksiList(res.data);
-      if (res.pagination) {
-        setPagination(res.pagination);
-      }
-
-      // 2. Fetch all transactions (unpaginated) for total saldo kas computation
-      const allRes = await api.getTransaksi();
-      let masuk = 0;
-      let keluar = 0;
-      (allRes.data || []).forEach((item) => {
-        const nom = Number(item.nominal) || 0;
-        if (item.jenis === 'Pemasukan') masuk += nom;
-        else keluar += nom;
-      });
-      setTotalPemasukan(masuk);
-      setTotalPengeluaran(keluar);
-    } catch (err) {
-      console.error('Error fetching transaksi:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
+    void refreshTrigger;
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        // 1. Fetch filtered transactions with pagination for the table
+        const res = await api.getTransaksi({
+          tahun,
+          bulan,
+          dari_tanggal: dariTanggal || undefined,
+          sampai_tanggal: sampaiTanggal || undefined,
+          jenis: jenis !== 'semua' ? jenis : undefined,
+          kategori: kategori !== 'semua' ? kategori : undefined,
+          search: search.trim() || undefined,
+          page,
+          limit,
+        });
+
+        setTransaksiList(res.data);
+        if (res.pagination) {
+          setPagination(res.pagination);
+        }
+
+        // 2. Fetch all transactions (unpaginated) for total saldo kas computation
+        const allRes = await api.getTransaksi();
+        let masuk = 0;
+        let keluar = 0;
+        (allRes.data || []).forEach((item) => {
+          const nom = Number(item.nominal) || 0;
+          if (item.jenis === 'Pemasukan') masuk += nom;
+          else keluar += nom;
+        });
+        setTotalPemasukan(masuk);
+        setTotalPengeluaran(keluar);
+      } catch (err) {
+        console.error('Error fetching transaksi:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchData();
   }, [tahun, bulan, dariTanggal, sampaiTanggal, jenis, kategori, search, page, limit, refreshTrigger]);
 
