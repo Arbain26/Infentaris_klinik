@@ -13,7 +13,8 @@ export async function exportToExcel(
     sampai_tanggal?: string;
   }
 ) {
-  const pengeluaranItems = transaksiList.filter((i) => i.jenis === 'Pengeluaran');
+  const pengeluaranItems = transaksiList.filter((i) => i.jenis !== 'Pemasukan');
+  const pemasukanItems = transaksiList.filter((i) => i.jenis === 'Pemasukan');
 
   const bulanNama = [
     '',
@@ -232,7 +233,7 @@ export async function exportToExcel(
       r++;
     });
 
-  // Grand Total Row
+  // Grand Total Pengeluaran
   const gtRow = ws.getRow(r);
   gtRow.height = 22;
   ws.mergeCells(`A${r}:E${r}`);
@@ -249,6 +250,95 @@ export async function exportToExcel(
   valGt.alignment = { horizontal: 'right', vertical: 'middle' };
   valGt.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0F172A' } };
   r += 2;
+
+  // Pemasukan / Dana Kas Masuk
+  let totalPemasukan = 0;
+  if (pemasukanItems.length > 0) {
+    ws.mergeCells(`A${r}:F${r}`);
+    const pemHeader = ws.getCell(`A${r}`);
+    pemHeader.value = 'RINCIAN PEMASUKAN / DANA KAS MASUK';
+    pemHeader.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    pemHeader.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF065F46' } };
+    pemHeader.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+    ws.getRow(r).height = 22;
+    r++;
+
+    pemasukanItems.forEach((item, idx) => {
+      const pRow = ws.getRow(r);
+      pRow.height = 18;
+      const nom = Number(item.nominal) || 0;
+      totalPemasukan += nom;
+
+      const cells = [
+        { val: idx + 1, align: 'center' },
+        { val: item.tanggal, align: 'center' },
+        { val: `[${item.kategori || 'DANA MASUK'}] ${item.uraian}`, align: 'left' },
+        { val: item.satuan || '-', align: 'center' },
+        { val: item.metode || 'Tunai', align: 'center' },
+        { val: nom, align: 'right', format: '#,##0' },
+      ];
+
+      cells.forEach((c, cIdx) => {
+        const cell = pRow.getCell(cIdx + 1);
+        cell.value = c.val;
+        cell.font = { name: 'Calibri', size: 9, color: { argb: 'FF1E293B' } };
+        cell.alignment = { horizontal: c.align as any, vertical: 'middle' };
+        cell.border = borderThin;
+        if (c.format) cell.numFmt = c.format;
+      });
+      r++;
+    });
+
+    ws.mergeCells(`A${r}:E${r}`);
+    const lblPem = ws.getCell(`A${r}`);
+    lblPem.value = 'TOTAL KESELURUHAN PEMASUKAN KAS';
+    lblPem.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF065F46' } };
+    lblPem.alignment = { horizontal: 'right', vertical: 'middle' };
+    lblPem.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
+
+    const valPem = ws.getCell(`F${r}`);
+    valPem.value = totalPemasukan;
+    valPem.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF065F46' } };
+    valPem.numFmt = '#,##0';
+    valPem.alignment = { horizontal: 'right', vertical: 'middle' };
+    valPem.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD1FAE5' } };
+    valPem.border = borderThin;
+    r += 2;
+  }
+
+  // Rekapitulasi Kas & Operasional
+  const sisaSaldo = totalPemasukan - grandTotal;
+  ws.mergeCells(`B${r}:F${r}`);
+  const rkTitle = ws.getCell(`B${r}`);
+  rkTitle.value = 'REKAPITULASI KAS & OPERASIONAL';
+  rkTitle.font = { name: 'Calibri', size: 10, bold: true, color: { argb: 'FF0F172A' } };
+  rkTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
+  rkTitle.alignment = { horizontal: 'center', vertical: 'middle' };
+  rkTitle.border = borderThin;
+  ws.getRow(r).height = 20;
+  r++;
+
+  const rekapRows: Array<[string, number]> = [
+    ['Total Pemasukan / Dana Kas', totalPemasukan],
+    ['Jumlah Total Pengeluaran', grandTotal],
+    ['Sisa Saldo Kas Klinik', sisaSaldo],
+  ];
+  rekapRows.forEach(([label, val], idx) => {
+    ws.mergeCells(`B${r}:E${r}`);
+    const cLabel = ws.getCell(`B${r}`);
+    cLabel.value = label;
+    cLabel.font = { name: 'Calibri', size: 10, bold: idx === 2 };
+    cLabel.border = borderThin;
+    const cVal = ws.getCell(`F${r}`);
+    cVal.value = val;
+    cVal.numFmt = '#,##0';
+    cVal.font = { name: 'Calibri', size: 10, bold: true };
+    cVal.alignment = { horizontal: 'right', vertical: 'middle' };
+    cVal.border = borderThin;
+    ws.getRow(r).height = 19;
+    r++;
+  });
+  r += 1;
 
   // Signature Block
   const kota = pengaturan?.kota || 'Pangkajene';

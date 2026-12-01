@@ -47,7 +47,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   const currentYear = new Date().getFullYear().toString();
 
   // Filters
-  const [tahun, setTahun] = useState<string>(currentYear);
+  const [tahun, setTahun] = useState<string>('semua');
   const [bulan, setBulan] = useState<string>('semua');
   const [dariTanggal, setDariTanggal] = useState<string>('');
   const [sampaiTanggal, setSampaiTanggal] = useState<string>('');
@@ -63,17 +63,18 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
 
-  // Overall financial statistics (fetch all unpaginated for metrics)
+  // Overall financial statistics & available years
   const [totalPemasukan, setTotalPemasukan] = useState<number>(0);
   const [totalPengeluaran, setTotalPengeluaran] = useState<number>(0);
+  const [availableYears, setAvailableYears] = useState<string[]>([currentYear]);
+  const [exporting, setExporting] = useState<boolean>(false);
 
   useEffect(() => {
     void refreshTrigger;
     const fetchData = async () => {
       setLoading(true);
       try {
-        // 1. Fetch filtered transactions with pagination for the table
-        const res = await api.getTransaksi({
+        const filterParams = {
           tahun,
           bulan,
           dari_tanggal: dariTanggal || undefined,
@@ -81,26 +82,44 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
           jenis: jenis !== 'semua' ? jenis : undefined,
           kategori: kategori !== 'semua' ? kategori : undefined,
           search: search.trim() || undefined,
-          page,
-          limit,
-        });
+        };
+
+        // Fetch paginated table data, unpaginated filtered totals, and all years in parallel
+        const [res, filteredAllRes, allYearsRes] = await Promise.all([
+          api.getTransaksi({
+            ...filterParams,
+            page,
+            limit,
+          }),
+          api.getTransaksi(filterParams),
+          api.getTransaksi(),
+        ]);
 
         setTransaksiList(res.data);
         if (res.pagination) {
           setPagination(res.pagination);
         }
 
-        // 2. Fetch all transactions (unpaginated) for total saldo kas computation
-        const allRes = await api.getTransaksi();
+        // Hitung ringkasan Pemasukan & Pengeluaran sesuai filter aktif agar 100% sinkron dengan tabel & PDF/Excel
         let masuk = 0;
         let keluar = 0;
-        (allRes.data || []).forEach((item) => {
+        (filteredAllRes.data || []).forEach((item) => {
           const nom = Number(item.nominal) || 0;
           if (item.jenis === 'Pemasukan') masuk += nom;
           else keluar += nom;
         });
         setTotalPemasukan(masuk);
         setTotalPengeluaran(keluar);
+
+        // Kumpulkan daftar tahun unik dari seluruh transaksi
+        const yearSet = new Set<string>([currentYear]);
+        (allYearsRes.data || []).forEach((item) => {
+          if (item.tanggal) {
+            const yr = item.tanggal.split('-')[0];
+            if (/^\d{4}$/.test(yr)) yearSet.add(yr);
+          }
+        });
+        setAvailableYears(Array.from(yearSet).sort((a, b) => Number(b) - Number(a)));
       } catch (err) {
         console.error('Error fetching transaksi:', err);
       } finally {
@@ -109,7 +128,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
     };
 
     fetchData();
-  }, [tahun, bulan, dariTanggal, sampaiTanggal, jenis, kategori, search, page, limit, refreshTrigger]);
+  }, [tahun, bulan, dariTanggal, sampaiTanggal, jenis, kategori, search, page, limit, refreshTrigger, currentYear]);
 
   const saldoKas = totalPemasukan - totalPengeluaran;
 
@@ -123,29 +142,70 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
     }
   };
 
-  const handleExportExcel = async () => {
-    if (!pengaturan) return;
-    // Export currently filtered list
-    await exportToExcel(transaksiList, pengaturan, {
+  const getFallbackPengaturan = (): PengaturanKlinik =>
+    pengaturan || {
+      id: 1,
+      nama_klinik: 'KLINIK AISYIYAH PANGKAJENE',
+      alamat: 'Jl. Andi Cammi. No. 17 Pangkajene Kabupaten Sidenreng Rappang, Provinsi Sulawesi Selatan',
+      email: 'klinikaisyiyahpangkajene@gmail.com',
+      telepon: '0878-3117-7100',
+      kota: 'Pangkajene',
+      jabatan_kiri: 'Kepala Klinik',
+      nama_kiri: 'dr. Syah Rizal Syam Pohan',
+      nip_kiri: 'SIP: 139/SIPD/DPMPTSP/11/2022',
+      jabatan_kanan: 'Pemegang Barang',
+      nama_kanan: 'Hera A.md.Keb',
+    };
+
+  const fetchAllFilteredForExport = async () => {
+    const res = await api.getTransaksi({
       tahun,
       bulan,
-      dari_tanggal: dariTanggal,
-      sampai_tanggal: sampaiTanggal,
+      dari_tanggal: dariTanggal || undefined,
+      sampai_tanggal: sampaiTanggal || undefined,
+      jenis: jenis !== 'semua' ? jenis : undefined,
+      kategori: kategori !== 'semua' ? kategori : undefined,
+      search: search.trim() || undefined,
     });
+    return res.data || [];
   };
 
-  const handleExportPDF = () => {
-    if (!pengaturan) return;
-    exportToPDF(transaksiList, pengaturan, {
-      tahun,
-      bulan,
-      dari_tanggal: dariTanggal,
-      sampai_tanggal: sampaiTanggal,
-    });
+  const handleExportExcel = async () => {
+    setExporting(true);
+    try {
+      const allFiltered = await fetchAllFilteredForExport();
+      await exportToExcel(allFiltered, getFallbackPengaturan(), {
+        tahun,
+        bulan,
+        dari_tanggal: dariTanggal,
+        sampai_tanggal: sampaiTanggal,
+      });
+    } catch (err) {
+      console.error('Export Excel failed:', err);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleExportPDF = async () => {
+    setExporting(true);
+    try {
+      const allFiltered = await fetchAllFilteredForExport();
+      exportToPDF(allFiltered, getFallbackPengaturan(), {
+        tahun,
+        bulan,
+        dari_tanggal: dariTanggal,
+        sampai_tanggal: sampaiTanggal,
+      });
+    } catch (err) {
+      console.error('Export PDF failed:', err);
+    } finally {
+      setExporting(false);
+    }
   };
 
   const resetAllFilters = () => {
-    setTahun(currentYear);
+    setTahun('semua');
     setBulan('semua');
     setDariTanggal('');
     setSampaiTanggal('');
@@ -243,9 +303,11 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
               className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500"
             >
               <option value="semua">Semua Tahun</option>
-              <option value="2026">2026</option>
-              <option value="2025">2025</option>
-              <option value="2024">2024</option>
+              {availableYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -359,7 +421,7 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
           </div>
 
           <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto justify-end">
-            {(dariTanggal || sampaiTanggal || bulan !== 'semua' || jenis !== 'semua' || kategori !== 'semua' || search) && (
+            {(tahun !== 'semua' || dariTanggal || sampaiTanggal || bulan !== 'semua' || jenis !== 'semua' || kategori !== 'semua' || search) && (
               <button
                 onClick={resetAllFilters}
                 className="col-span-2 sm:col-span-1 px-2.5 py-2 sm:py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors text-center"
@@ -370,18 +432,20 @@ export const TransaksiView: React.FC<TransaksiViewProps> = ({
 
             <button
               onClick={handleExportExcel}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors"
+              disabled={exporting}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-              <span>Ekspor Excel</span>
+              <span>{exporting ? 'Menyiapkan...' : 'Ekspor Excel'}</span>
             </button>
 
             <button
               onClick={handleExportPDF}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+              disabled={exporting}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold text-rose-800 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors disabled:opacity-50"
             >
               <FileText className="w-4 h-4 text-rose-600" />
-              <span>Ekspor PDF</span>
+              <span>{exporting ? 'Menyiapkan...' : 'Ekspor PDF'}</span>
             </button>
           </div>
         </div>

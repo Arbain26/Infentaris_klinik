@@ -15,7 +15,8 @@ export function exportToPDF(
   }
 ) {
   const doc = new jsPDF('p', 'mm', 'a4'); // A4 Portrait
-  const pengeluaranItems = transaksiList.filter((i) => i.jenis === 'Pengeluaran');
+  const pengeluaranItems = transaksiList.filter((i) => i.jenis !== 'Pemasukan');
+  const pemasukanItems = transaksiList.filter((i) => i.jenis === 'Pemasukan');
 
   const bulanNama = [
     '',
@@ -34,7 +35,7 @@ export function exportToPDF(
   ];
 
   let tahunAnggaranStr =
-    !filterInfo.tahun || filterInfo.tahun === 'semua' ? 'SEMUA TAHUN' : filterInfo.tahun;
+    !filterInfo.tahun || filterInfo.tahun === 'semua' ? 'SEMUA PERIODE' : filterInfo.tahun;
 
   if (filterInfo.bulan && filterInfo.bulan !== 'semua') {
     const mIdx = parseInt(filterInfo.bulan, 10);
@@ -89,140 +90,242 @@ export function exportToPDF(
   // Title
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('LAPORAN INVENTARIS DAN PENGELUARAN OPERASIONAL', 105, 38, { align: 'center' });
+  doc.text('LAPORAN INVENTARIS, PEMASUKAN & PENGELUARAN KAS', 105, 38, { align: 'center' });
   doc.setFontSize(9.5);
-  doc.text(`TAHUN ANGGARAN ${tahunAnggaranStr}`, 105, 43, { align: 'center' });
+  doc.text(
+    filterInfo.tahun && filterInfo.tahun !== 'semua'
+      ? `TAHUN ANGGARAN ${tahunAnggaranStr}`
+      : `PERIODE: ${tahunAnggaranStr}`,
+    105,
+    43,
+    { align: 'center' }
+  );
 
-  // 2. Table Rows
-  const tableRows: any[] = [];
-  const groups: Record<string, Transaksi[]> = {};
-  pengeluaranItems.forEach((item) => {
-    const kat = (item.kategori || 'LAIN-LAIN').trim().toUpperCase();
-    if (!groups[kat]) groups[kat] = [];
-    groups[kat].push(item);
-  });
-
+  let currentY = 48;
   let grandTotalPengeluaran = 0;
+  let totalPemasukan = 0;
 
-  Object.keys(groups)
-    .sort()
-    .forEach((kategori) => {
-      const items = groups[kategori];
-      let subTotal = 0;
+  // 2. Tabel Rincian Pengeluaran (dikelompokkan per kategori)
+  if (pengeluaranItems.length > 0) {
+    const tableRows: any[] = [];
+    const groups: Record<string, Transaksi[]> = {};
+    pengeluaranItems.forEach((item) => {
+      const kat = (item.kategori || 'LAIN-LAIN').trim().toUpperCase();
+      if (!groups[kat]) groups[kat] = [];
+      groups[kat].push(item);
+    });
 
-      tableRows.push([
-        {
-          content: `KATEGORI: ${kategori}`,
-          colSpan: 6,
-          styles: {
-            fillColor: [230, 235, 240],
-            fontStyle: 'bold',
-            textColor: [15, 23, 42],
-          },
-        },
-      ]);
-
-      items.forEach((item, index) => {
-        const nominal = Number(item.nominal) || 0;
-        subTotal += nominal;
-        grandTotalPengeluaran += nominal;
+    Object.keys(groups)
+      .sort()
+      .forEach((kategori) => {
+        const items = groups[kategori];
+        let subTotal = 0;
 
         tableRows.push([
-          index + 1,
-          item.tanggal,
-          item.uraian,
-          item.satuan || '-',
-          item.metode || 'Tunai',
-          formatRupiah(nominal),
+          {
+            content: `KATEGORI: ${kategori}`,
+            colSpan: 6,
+            styles: {
+              fillColor: [230, 235, 240],
+              fontStyle: 'bold',
+              textColor: [15, 23, 42],
+            },
+          },
+        ]);
+
+        items.forEach((item, index) => {
+          const nominal = Number(item.nominal) || 0;
+          subTotal += nominal;
+          grandTotalPengeluaran += nominal;
+
+          tableRows.push([
+            index + 1,
+            item.tanggal,
+            item.uraian,
+            item.satuan || '-',
+            item.metode || 'Tunai',
+            formatRupiah(nominal),
+          ]);
+        });
+
+        tableRows.push([
+          {
+            content: `Subtotal ${kategori}:`,
+            colSpan: 5,
+            styles: {
+              halign: 'right',
+              fontStyle: 'bold',
+              fillColor: [248, 250, 252],
+              textColor: [30, 41, 59],
+            },
+          },
+          {
+            content: formatRupiah(subTotal),
+            styles: {
+              halign: 'right',
+              fontStyle: 'bold',
+              fillColor: [248, 250, 252],
+              textColor: [30, 41, 59],
+            },
+          },
         ]);
       });
 
-      // Subtotal Row
-      tableRows.push([
-        {
-          content: `Subtotal ${kategori}:`,
-          colSpan: 5,
-          styles: {
-            halign: 'right',
-            fontStyle: 'bold',
-            fillColor: [248, 250, 252],
-            textColor: [30, 41, 59],
-          },
+    tableRows.push([
+      {
+        content: 'TOTAL KESELURUHAN PENGELUARAN:',
+        colSpan: 5,
+        styles: {
+          halign: 'right',
+          fontStyle: 'bold',
+          fillColor: [15, 23, 42],
+          textColor: [255, 255, 255],
         },
-        {
-          content: formatRupiah(subTotal),
-          styles: {
-            halign: 'right',
-            fontStyle: 'bold',
-            fillColor: [248, 250, 252],
-            textColor: [30, 41, 59],
-          },
+      },
+      {
+        content: formatRupiah(grandTotalPengeluaran),
+        styles: {
+          halign: 'right',
+          fontStyle: 'bold',
+          fillColor: [15, 23, 42],
+          textColor: [255, 255, 255],
         },
-      ]);
+      },
+    ]);
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [['No', 'Tanggal', 'Jenis Barang / Uraian', 'Satuan', 'Metode', 'Nominal Pengeluaran']],
+      body: tableRows,
+      theme: 'grid',
+      styles: {
+        fontSize: 8.5,
+        cellPadding: 2.2,
+        lineColor: [203, 213, 225],
+        lineWidth: 0.1,
+      },
+      headStyles: {
+        fillColor: [15, 23, 42],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        halign: 'center',
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 10 },
+        1: { halign: 'center', cellWidth: 22 },
+        2: { cellWidth: 68 },
+        3: { halign: 'center', cellWidth: 18 },
+        4: { halign: 'center', cellWidth: 20 },
+        5: { halign: 'right', cellWidth: 44 },
+      },
+      margin: { left: 14, right: 14, bottom: 25 },
     });
 
-  // Grand Total Row
-  tableRows.push([
-    {
-      content: 'TOTAL KESELURUHAN PENGELUARAN:',
-      colSpan: 5,
-      styles: {
-        halign: 'right',
-        fontStyle: 'bold',
-        fillColor: [15, 23, 42],
-        textColor: [255, 255, 255],
-      },
-    },
-    {
-      content: formatRupiah(grandTotalPengeluaran),
-      styles: {
-        halign: 'right',
-        fontStyle: 'bold',
-        fillColor: [15, 23, 42],
-        textColor: [255, 255, 255],
-      },
-    },
-  ]);
-
-  // 3. Render AutoTable
-  autoTable(doc, {
-    startY: 48,
-    head: [['No', 'Tanggal', 'Jenis Barang / Uraian', 'Satuan', 'Metode', 'Harga / Nominal']],
-    body: tableRows,
-    theme: 'grid',
-    styles: {
-      fontSize: 8.5,
-      cellPadding: 2.2,
-      lineColor: [203, 213, 225],
-      lineWidth: 0.1,
-    },
-    headStyles: {
-      fillColor: [15, 23, 42],
-      textColor: [255, 255, 255],
-      fontStyle: 'bold',
-      halign: 'center',
-    },
-    columnStyles: {
-      0: { halign: 'center', cellWidth: 10 },
-      1: { halign: 'center', cellWidth: 22 },
-      2: { cellWidth: 68 },
-      3: { halign: 'center', cellWidth: 18 },
-      4: { halign: 'center', cellWidth: 20 },
-      5: { halign: 'right', cellWidth: 44 },
-    },
-    margin: { left: 14, right: 14, bottom: 25 },
-  });
-
-  // 4. Signatures
-  const finalY = (doc as any).lastAutoTable?.finalY || 150;
-  let signY = finalY + 12;
-
-  // New page if near bottom
-  if (signY > 240) {
-    doc.addPage();
-    signY = 25;
+    currentY = ((doc as any).lastAutoTable?.finalY || currentY) + 8;
   }
 
+  // 3. Tabel Rincian Pemasukan / Dana Kas Masuk
+  if (pemasukanItems.length > 0) {
+    const pageHeight = doc.internal.pageSize.height;
+    if (currentY + 30 > pageHeight) {
+      doc.addPage();
+      currentY = 20;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(6, 95, 70);
+    doc.text('RINCIAN PEMASUKAN / DANA KAS MASUK', 14, currentY);
+    doc.setTextColor(0, 0, 0);
+
+    const incomeRows: any[] = pemasukanItems.map((item, idx) => {
+      const nominal = Number(item.nominal) || 0;
+      totalPemasukan += nominal;
+      return [
+        idx + 1,
+        item.tanggal,
+        (item.kategori || 'DANA MASUK').toUpperCase(),
+        item.uraian,
+        item.metode || 'Tunai',
+        formatRupiah(nominal),
+      ];
+    });
+
+    incomeRows.push([
+      {
+        content: 'TOTAL KESELURUHAN PEMASUKAN KAS:',
+        colSpan: 5,
+        styles: {
+          halign: 'right',
+          fontStyle: 'bold',
+          fillColor: [6, 95, 70],
+          textColor: [255, 255, 255],
+        },
+      },
+      {
+        content: formatRupiah(totalPemasukan),
+        styles: {
+          halign: 'right',
+          fontStyle: 'bold',
+          fillColor: [6, 95, 70],
+          textColor: [255, 255, 255],
+        },
+      },
+    ]);
+
+    autoTable(doc, {
+      startY: currentY + 3,
+      head: [['No', 'Tanggal', 'Kategori', 'Sumber Dana / Keterangan', 'Metode', 'Nominal Pemasukan']],
+      body: incomeRows,
+      theme: 'grid',
+      styles: {
+        fontSize: 8.5,
+        cellPadding: 2.2,
+        lineColor: [203, 213, 225],
+        lineWidth: 0.1,
+      },
+      headStyles: {
+        fillColor: [6, 95, 70],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        halign: 'center',
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 10 },
+        1: { halign: 'center', cellWidth: 22 },
+        2: { halign: 'center', cellWidth: 28 },
+        3: { cellWidth: 58 },
+        4: { halign: 'center', cellWidth: 20 },
+        5: { halign: 'right', cellWidth: 44 },
+      },
+      margin: { left: 14, right: 14, bottom: 25 },
+    });
+
+    currentY = ((doc as any).lastAutoTable?.finalY || currentY) + 8;
+  }
+
+  // 4. Kotak Rekapitulasi Kas & Tanda Tangan
+  const pageHeight = doc.internal.pageSize.height;
+  if (currentY + 62 > pageHeight) {
+    doc.addPage();
+    currentY = 20;
+  }
+
+  const sisaSaldo = totalPemasukan - grandTotalPengeluaran;
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(14, currentY, 182, 20, 2, 2, 'FD');
+
+  doc.setFontSize(8.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Total Pemasukan Kas      : ${formatRupiah(totalPemasukan)}`, 20, currentY + 7.5);
+  doc.text(`Total Pengeluaran Kas    : ${formatRupiah(grandTotalPengeluaran)}`, 20, currentY + 14);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text(`Sisa Saldo Kas Klinik : ${formatRupiah(sisaSaldo)}`, 122, currentY + 11.5);
+
+  const signY = currentY + 30;
   const kota = pengaturan?.kota || 'Pangkajene';
   const now = new Date();
   const dateStr = formatDateIndo(now.toISOString().split('T')[0]);
